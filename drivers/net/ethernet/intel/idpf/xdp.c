@@ -149,22 +149,43 @@ void idpf_xdp_copy_prog_to_rqs(const struct idpf_q_vec_rsrc *rsrc,
 
 static void idpf_xdp_tx_timer(struct work_struct *work);
 
+static int idpf_xdpsq_nid(u32 cpu, u32 num)
+{
+	int nid = NUMA_NO_NODE;
+
+	cpus_read_lock();
+
+	for (u32 i = cpu % nr_cpu_ids; i < nr_cpu_ids; i += num) {
+		if (cpu_online(i)) {
+			nid = cpu_to_mem(i);
+			break;
+		}
+	}
+
+	if (nid == NUMA_NO_NODE)
+		nid = cpu_to_mem(cpumask_local_spread(cpu, NUMA_NO_NODE));
+
+	cpus_read_unlock();
+
+	return nid;
+}
+
 int idpf_xdpsqs_get(const struct idpf_vport *vport)
 {
 	struct libeth_xdpsq_timer **timers __free(kvfree) = NULL;
+	u32 sqs, num_xdp_txq = vport->num_xdp_txq;
 	struct net_device *dev;
-	u32 sqs;
 
 	if (!idpf_xdp_enabled(vport))
 		return 0;
 
-	timers = kvzalloc_objs(*timers, vport->num_xdp_txq);
+	timers = kvzalloc_objs(*timers, num_xdp_txq);
 	if (!timers)
 		return -ENOMEM;
 
-	for (u32 i = 0; i < vport->num_xdp_txq; i++) {
+	for (u32 i = 0; i < num_xdp_txq; i++) {
 		timers[i] = kzalloc_node(sizeof(*timers[i]), GFP_KERNEL,
-					 cpu_to_mem(i));
+					 idpf_xdpsq_nid(i, num_xdp_txq));
 		if (!timers[i]) {
 			for (int j = i - 1; j >= 0; j--)
 				kfree(timers[j]);

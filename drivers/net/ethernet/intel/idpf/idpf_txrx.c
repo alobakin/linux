@@ -1164,7 +1164,8 @@ idpf_vector_to_queue_set(struct idpf_q_vector *qv)
 
 	if (xdp) {
 		for (u32 i = 0; i < qv->num_rxq; i++) {
-			u32 idx = xdp_txq_offset + qv->rx[i]->idx;
+			u32 idx = xdp_txq_offset +
+				(qv->rx[i]->idx % vport->num_xdp_txq);
 
 			qs->qs[num].type = VIRTCHNL2_QUEUE_TYPE_TX;
 			qs->qs[num++].txq = vport->txqs[idx];

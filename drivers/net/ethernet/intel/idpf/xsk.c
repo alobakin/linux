@@ -428,8 +428,17 @@ void idpf_xskfq_rel(struct idpf_buf_queue *bufq)
 	struct libeth_xskfq fq = {
 		.fqes	= bufq->xsk_buf,
 	};
+	u32 ntc = bufq->next_to_clean;
+
+	while (ntc != bufq->next_to_use) {
+		libeth_xsk_buff_free_slow(fq.fqes[ntc]);
+
+		if (++ntc == bufq->desc_count)
+			ntc = 0;
+	}
 
 	libeth_xskfq_destroy(&fq);
+	bufq->xsk_buf = NULL;
 
 	bufq->rx_buf_size = fq.buf_len;
 	bufq->thresh = fq.thresh;
